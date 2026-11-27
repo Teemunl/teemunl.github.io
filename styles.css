@@ -22,6 +22,11 @@ body {
   height: 10%;
 }
 
+a.app,
+a.menu-item {
+  text-decoration: none;
+}
+
 .app img {
   width: 64px;
   height: 64px;
