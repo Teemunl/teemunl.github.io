@@ -9,10 +9,10 @@ debug('Script loading...');
 const terminal = document.getElementById('terminal');
 const terminalInput = document.getElementById('terminal-input');
 const terminalOutput = document.getElementById('terminal-output');
-const terminalTitleBar = document.querySelector('.terminal-title-bar');
-const terminalMinimizeBtn = document.querySelector('.terminal-minimize');
-const terminalMaximizeBtn = document.querySelector('.terminal-maximize');
-const terminalCloseBtn = document.querySelector('.terminal-close');
+const terminalTitleBar = terminal.querySelector('.window-title-bar');
+const terminalMinimizeBtn = terminal.querySelector('.window-minimize');
+const terminalMaximizeBtn = terminal.querySelector('.window-maximize');
+const terminalCloseBtn = terminal.querySelector('.window-close');
 
 // GitHub window elements
 const githubWindow = document.getElementById('github-window');
@@ -65,6 +65,13 @@ let terminalLastPosition = { top: null, left: null, width: '500px', height: '300
 let githubLastPosition = { top: null, left: null, width: '600px', height: '400px' };
 let cvLastPosition = { top: null, left: null, width: '750px', height: '600px' };
 let pongLastPosition = { top: null, left: null, width: '80%', height: '80%' };
+
+const windowPositions = new Map([
+  [terminal, terminalLastPosition],
+  [githubWindow, githubLastPosition],
+  [cvWindow, cvLastPosition],
+  [pongWindow, pongLastPosition]
+]);
 
 // Set initial size and position for windows
 function setInitialPosition(windowEl, lastPosition, defaultWidth, defaultHeight) {
@@ -149,7 +156,7 @@ function keepInBounds(windowEl, lastPosition) {
 function initDragWindow(windowEl, titleBarEl, lastPositionObj) {
   titleBarEl.addEventListener('mousedown', (e) => {
     // Ignore if clicking controls
-    if (e.target.closest('.window-controls') || e.target.closest('.terminal-controls')) {
+    if (e.target.closest('.window-controls')) {
       return;
     }
     
@@ -169,13 +176,37 @@ function initDragWindow(windowEl, titleBarEl, lastPositionObj) {
 // Bring a window to the front
 function bringToFront(windowEl) {
   // Reset z-index for all windows
-  terminal.style.zIndex = 50;
-  githubWindow.style.zIndex = 50;
-  cvWindow.style.zIndex = 50;
-  pongWindow.style.zIndex = 50;
+  for (const win of windowPositions.keys()) {
+    win.style.zIndex = 50;
+  }
   
   // Set the active window to front
   windowEl.style.zIndex = 100;
+}
+
+// Open a window with initial positioning or last valid position
+function openWindow(windowEl, lastPosition, defaultWidth, defaultHeight) {
+  // If we don't have a valid position, set initial
+  if (!lastPosition.top || !lastPosition.left) {
+    setInitialPosition(windowEl, lastPosition, defaultWidth, defaultHeight);
+  } else {
+    // Restore the last valid position
+    windowEl.style.top = lastPosition.top;
+    windowEl.style.left = lastPosition.left;
+    windowEl.style.width = lastPosition.width;
+    windowEl.style.height = lastPosition.height;
+    windowEl.style.bottom = 'auto';
+    windowEl.style.right = 'auto';
+  }
+  
+  // Bring to front
+  bringToFront(windowEl);
+  
+  windowEl.classList.remove('maximized');
+  windowEl.style.display = 'block';
+  
+  // Double check bounds
+  keepInBounds(windowEl, lastPosition);
 }
 
 // Initialize window controls
@@ -255,15 +286,10 @@ document.addEventListener('mousemove', (e) => {
   currentWindow.style.bottom = 'auto';
   currentWindow.style.right = 'auto';
   
-  // Track if position is valid based on which window we're moving
-  if (currentWindow === terminal) {
-    keepInBounds(terminal, terminalLastPosition);
-  } else if (currentWindow === githubWindow) {
-    keepInBounds(githubWindow, githubLastPosition);
-  } else if (currentWindow === cvWindow) {
-    keepInBounds(cvWindow, cvLastPosition);
-  } else if (currentWindow === pongWindow) {
-    keepInBounds(pongWindow, pongLastPosition);
+  // Track if position is valid for the window being moved
+  const lastPosition = windowPositions.get(currentWindow);
+  if (lastPosition) {
+    keepInBounds(currentWindow, lastPosition);
   }
 });
 
@@ -272,14 +298,9 @@ document.addEventListener('mouseup', () => {
     isDragging = false;
     
     // Ensure we end with a valid position
-    if (currentWindow === terminal) {
-      keepInBounds(terminal, terminalLastPosition);
-    } else if (currentWindow === githubWindow) {
-      keepInBounds(githubWindow, githubLastPosition);
-    } else if (currentWindow === cvWindow) {
-      keepInBounds(cvWindow, cvLastPosition);
-    } else if (currentWindow === pongWindow) {
-      keepInBounds(pongWindow, pongLastPosition);
+    const lastPosition = windowPositions.get(currentWindow);
+    if (lastPosition) {
+      keepInBounds(currentWindow, lastPosition);
     }
     
     currentWindow = null;
@@ -288,47 +309,16 @@ document.addEventListener('mouseup', () => {
 
 // Handle window resize events
 window.addEventListener('resize', () => {
-  if (terminal.style.display === 'block') {
-    if (terminal.classList.contains('maximized')) {
-      terminal.style.width = '100%';
-      terminal.style.height = '100%';
-      terminal.style.top = '0';
-      terminal.style.left = '0';
-    } else {
-      keepInBounds(terminal, terminalLastPosition);
-    }
-  }
-  
-  if (githubWindow.style.display === 'block') {
-    if (githubWindow.classList.contains('maximized')) {
-      githubWindow.style.width = '100%';
-      githubWindow.style.height = '100%';
-      githubWindow.style.top = '0';
-      githubWindow.style.left = '0';
-    } else {
-      keepInBounds(githubWindow, githubLastPosition);
-    }
-  }
-  
-  if (cvWindow.style.display === 'block') {
-    if (cvWindow.classList.contains('maximized')) {
-      cvWindow.style.width = '100%';
-      cvWindow.style.height = '100%';
-      cvWindow.style.top = '0';
-      cvWindow.style.left = '0';
-    } else {
-      keepInBounds(cvWindow, cvLastPosition);
-    }
-  }
-  
-  if (pongWindow.style.display === 'block') {
-    if (pongWindow.classList.contains('maximized')) {
-      pongWindow.style.width = '100%';
-      pongWindow.style.height = '100%';
-      pongWindow.style.top = '0';
-      pongWindow.style.left = '0';
-    } else {
-      keepInBounds(pongWindow, pongLastPosition);
+  for (const [windowEl, lastPosition] of windowPositions) {
+    if (windowEl.style.display === 'block') {
+      if (windowEl.classList.contains('maximized')) {
+        windowEl.style.width = '100%';
+        windowEl.style.height = '100%';
+        windowEl.style.top = '0';
+        windowEl.style.left = '0';
+      } else {
+        keepInBounds(windowEl, lastPosition);
+      }
     }
   }
 });
@@ -414,28 +404,8 @@ function openTerminal() {
     terminalOutput.textContent = 'Commands available: cls, help, cv, github, pong\n';
   }
   
-  // If we don't have a valid position, set initial
-  if (!terminalLastPosition.top || !terminalLastPosition.left) {
-    setInitialPosition(terminal, terminalLastPosition, '500px', '300px');
-  } else {
-    // Restore the last valid position
-    terminal.style.top = terminalLastPosition.top;
-    terminal.style.left = terminalLastPosition.left;
-    terminal.style.width = terminalLastPosition.width;
-    terminal.style.height = terminalLastPosition.height;
-    terminal.style.bottom = 'auto';
-    terminal.style.right = 'auto';
-  }
-  
-  // Bring to front
-  bringToFront(terminal);
-  
-  terminal.classList.remove('maximized');
-  terminal.style.display = 'block';
+  openWindow(terminal, terminalLastPosition, '500px', '300px');
   terminalInput.focus();
-  
-  // Double check bounds
-  keepInBounds(terminal, terminalLastPosition);
 }
 
 // GitHub functionality
@@ -463,27 +433,7 @@ async function fetchGitHubData() {
 
 // Opening GitHub as a window
 async function openGitHubWindow() {
-  // If we don't have a valid position, set initial
-  if (!githubLastPosition.top || !githubLastPosition.left) {
-    setInitialPosition(githubWindow, githubLastPosition, '600px', '400px');
-  } else {
-    // Restore the last valid position
-    githubWindow.style.top = githubLastPosition.top;
-    githubWindow.style.left = githubLastPosition.left;
-    githubWindow.style.width = githubLastPosition.width;
-    githubWindow.style.height = githubLastPosition.height;
-    githubWindow.style.bottom = 'auto';
-    githubWindow.style.right = 'auto';
-  }
-  
-  // Bring to front
-  bringToFront(githubWindow);
-  
-  githubWindow.classList.remove('maximized');
-  githubWindow.style.display = 'block';
-  
-  // Double check bounds
-  keepInBounds(githubWindow, githubLastPosition);
+  openWindow(githubWindow, githubLastPosition, '600px', '400px');
   
   // Show loading message
   githubContent.innerHTML = '<div style="text-align: center; padding: 20px;">Loading GitHub data...</div>';
@@ -556,27 +506,7 @@ async function openGitHubWindow() {
 
 // Opening CV as a window
 function openCVWindow() {
-  // If we don't have a valid position, set initial
-  if (!cvLastPosition.top || !cvLastPosition.left) {
-    setInitialPosition(cvWindow, cvLastPosition, '750px', '600px');
-  } else {
-    // Restore the last valid position
-    cvWindow.style.top = cvLastPosition.top;
-    cvWindow.style.left = cvLastPosition.left;
-    cvWindow.style.width = cvLastPosition.width;
-    cvWindow.style.height = cvLastPosition.height;
-    cvWindow.style.bottom = 'auto';
-    cvWindow.style.right = 'auto';
-  }
-  
-  // Bring to front
-  bringToFront(cvWindow);
-  
-  cvWindow.classList.remove('maximized');
-  cvWindow.style.display = 'block';
-  
-  // Double check bounds
-  keepInBounds(cvWindow, cvLastPosition);
+  openWindow(cvWindow, cvLastPosition, '750px', '600px');
   
   // Load CV content
   const pdfRepoUrl = 'https://github.com/Teemunl/teemunl.github.io/raw/main/Liimatta_Teemu.pdf';
@@ -587,27 +517,7 @@ function openCVWindow() {
 
 // Opening Pong as a window
 function openPongWindow() {
-  // If we don't have a valid position, set initial
-  if (!pongLastPosition.top || !pongLastPosition.left) {
-    setInitialPosition(pongWindow, pongLastPosition, '80%', '80%');
-  } else {
-    // Restore the last valid position
-    pongWindow.style.top = pongLastPosition.top;
-    pongWindow.style.left = pongLastPosition.left;
-    pongWindow.style.width = pongLastPosition.width;
-    pongWindow.style.height = pongLastPosition.height;
-    pongWindow.style.bottom = 'auto';
-    pongWindow.style.right = 'auto';
-  }
-  
-  // Bring to front
-  bringToFront(pongWindow);
-  
-  pongWindow.classList.remove('maximized');
-  pongWindow.style.display = 'block';
-  
-  // Double check bounds
-  keepInBounds(pongWindow, pongLastPosition);
+  openWindow(pongWindow, pongLastPosition, '80%', '80%');
   
   // Load Pong content
   pongContent.innerHTML = `
