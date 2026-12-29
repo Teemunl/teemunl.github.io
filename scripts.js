@@ -461,6 +461,18 @@ async function fetchGitHubData() {
   }
 }
 
+function getSafeHttpsUrl(value) {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'https:' ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}
+
 // Opening GitHub as a window
 async function openGitHubWindow() {
   // If we don't have a valid position, set initial
@@ -486,71 +498,144 @@ async function openGitHubWindow() {
   keepInBounds(githubWindow, githubLastPosition);
   
   // Show loading message
-  githubContent.innerHTML = '<div style="text-align: center; padding: 20px;">Loading GitHub data...</div>';
+  const loadingMessage = document.createElement('div');
+  loadingMessage.style.textAlign = 'center';
+  loadingMessage.style.padding = '20px';
+  loadingMessage.textContent = 'Loading GitHub data...';
+  githubContent.replaceChildren(loadingMessage);
   
   const data = await fetchGitHubData();
   if (data) {
     // Create a more visually appealing GitHub profile
     const { user, repos } = data;
+    const fragment = document.createDocumentFragment();
     
-    // Format repositories list
-    let reposHTML = '';
-    if (repos.length > 0) {
-      reposHTML = '<h3>Repositories</h3><ul class="repo-list">';
-      repos.slice(0, 5).forEach(repo => {
-        reposHTML += `
-          <li class="repo-item">
-            <div class="repo-name">${repo.name}</div>
-            <div class="repo-description">${repo.description || 'No description available'}</div>
-            <div class="repo-meta">
-              <span>⭐ ${repo.stargazers_count}</span>
-              <span>🍴 ${repo.forks_count}</span>
-              <span>${repo.language || 'No language data'}</span>
-            </div>
-          </li>
-        `;
-      });
-      reposHTML += '</ul>';
+    const profileDiv = document.createElement('div');
+    profileDiv.className = 'github-profile';
+    
+    const safeAvatarUrl = getSafeHttpsUrl(user.avatar_url);
+    if (safeAvatarUrl) {
+      const avatarImg = document.createElement('img');
+      avatarImg.src = safeAvatarUrl;
+      avatarImg.alt = user.login || '';
+      profileDiv.appendChild(avatarImg);
     }
     
-    const content = `
-      <div class="github-profile">
-        <img src="${user.avatar_url}" alt="${user.login}" />
-        <h2>${user.name || user.login}</h2>
-        <p>${user.bio || ''}</p>
-        
-        <div class="github-stats">
-          <div class="github-stat-item">
-            <div class="value">${user.public_repos}</div>
-            <div class="label">Repositories</div>
-          </div>
-          <div class="github-stat-item">
-            <div class="value">${user.followers}</div>
-            <div class="label">Followers</div>
-          </div>
-          <div class="github-stat-item">
-            <div class="value">${user.following}</div>
-            <div class="label">Following</div>
-          </div>
-        </div>
-      </div>
-      
-      ${reposHTML}
-      
-      <div class="github-links">
-        <a href="${user.html_url}" target="_blank" class="github-link">Visit Profile</a>
-        <a href="${user.html_url}?tab=repositories" target="_blank" class="github-link">All Repositories</a>
-      </div>
-    `;
+    const profileHeading = document.createElement('h2');
+    profileHeading.textContent = user.name || user.login || '';
+    profileDiv.appendChild(profileHeading);
     
-    githubContent.innerHTML = content;
+    const bioParagraph = document.createElement('p');
+    bioParagraph.textContent = user.bio || '';
+    profileDiv.appendChild(bioParagraph);
+    
+    const statsDiv = document.createElement('div');
+    statsDiv.className = 'github-stats';
+    const stats = [
+      { value: user.public_repos ?? 0, label: 'Repositories' },
+      { value: user.followers ?? 0, label: 'Followers' },
+      { value: user.following ?? 0, label: 'Following' }
+    ];
+    stats.forEach(stat => {
+      const statItem = document.createElement('div');
+      statItem.className = 'github-stat-item';
+      
+      const statValue = document.createElement('div');
+      statValue.className = 'value';
+      statValue.textContent = String(stat.value);
+      
+      const statLabel = document.createElement('div');
+      statLabel.className = 'label';
+      statLabel.textContent = stat.label;
+      
+      statItem.append(statValue, statLabel);
+      statsDiv.appendChild(statItem);
+    });
+    profileDiv.appendChild(statsDiv);
+    fragment.appendChild(profileDiv);
+    
+    // Format repositories list
+    const repoItems = Array.isArray(repos) ? repos : [];
+    if (repoItems.length > 0) {
+      const reposHeading = document.createElement('h3');
+      reposHeading.textContent = 'Repositories';
+      fragment.appendChild(reposHeading);
+      
+      const repoList = document.createElement('ul');
+      repoList.className = 'repo-list';
+      
+      repoItems.slice(0, 5).forEach(repo => {
+        const repoItem = document.createElement('li');
+        repoItem.className = 'repo-item';
+        
+        const repoName = document.createElement('div');
+        repoName.className = 'repo-name';
+        repoName.textContent = repo.name || '';
+        
+        const repoDescription = document.createElement('div');
+        repoDescription.className = 'repo-description';
+        repoDescription.textContent = repo.description || 'No description available';
+        
+        const repoMeta = document.createElement('div');
+        repoMeta.className = 'repo-meta';
+        
+        const starsSpan = document.createElement('span');
+        starsSpan.textContent = `⭐ ${repo.stargazers_count ?? 0}`;
+        
+        const forksSpan = document.createElement('span');
+        forksSpan.textContent = `🍴 ${repo.forks_count ?? 0}`;
+        
+        const languageSpan = document.createElement('span');
+        languageSpan.textContent = repo.language || 'No language data';
+        
+        repoMeta.append(starsSpan, forksSpan, languageSpan);
+        repoItem.append(repoName, repoDescription, repoMeta);
+        repoList.appendChild(repoItem);
+      });
+      
+      fragment.appendChild(repoList);
+    }
+    
+    const safeProfileUrl = getSafeHttpsUrl(user.html_url);
+    if (safeProfileUrl) {
+      const linksDiv = document.createElement('div');
+      linksDiv.className = 'github-links';
+      
+      const profileLink = document.createElement('a');
+      profileLink.href = safeProfileUrl;
+      profileLink.target = '_blank';
+      profileLink.rel = 'noopener noreferrer';
+      profileLink.className = 'github-link';
+      profileLink.textContent = 'Visit Profile';
+      
+      const reposUrl = new URL(safeProfileUrl);
+      reposUrl.searchParams.set('tab', 'repositories');
+      const reposLink = document.createElement('a');
+      reposLink.href = reposUrl.href;
+      reposLink.target = '_blank';
+      reposLink.rel = 'noopener noreferrer';
+      reposLink.className = 'github-link';
+      reposLink.textContent = 'All Repositories';
+      
+      linksDiv.append(profileLink, reposLink);
+      fragment.appendChild(linksDiv);
+    }
+    
+    githubContent.replaceChildren(fragment);
   } else {
-    githubContent.innerHTML = `
-      <div style="text-align: center; padding: 20px; color: #ff6b6b;">
-        <h3>Failed to load GitHub data</h3>
-        <p>Please check your internet connection or try again later.</p>
-      </div>
-    `;
+    const errorDiv = document.createElement('div');
+    errorDiv.style.textAlign = 'center';
+    errorDiv.style.padding = '20px';
+    errorDiv.style.color = '#ff6b6b';
+    
+    const errorHeading = document.createElement('h3');
+    errorHeading.textContent = 'Failed to load GitHub data';
+    
+    const errorMessage = document.createElement('p');
+    errorMessage.textContent = 'Please check your internet connection or try again later.';
+    
+    errorDiv.append(errorHeading, errorMessage);
+    githubContent.replaceChildren(errorDiv);
   }
 }
 
